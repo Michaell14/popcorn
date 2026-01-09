@@ -1,0 +1,6 @@
+[project]
+# Supabase project configuration
+
+[functions.recommend-movies]
+# Disable gateway JWT verification - we verify auth inside the function instead
+verify_jwt = false

@@ -1,0 +1,296 @@
+import React, { useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  ActivityIndicator,
+  ScrollView,
+  Alert,
+} from 'react-native';
+import { useRoute } from '@react-navigation/native';
+import type { RouteProp } from '@react-navigation/native';
+import { useAuth } from '../contexts/AuthContext';
+import {
+  useFriendshipStatus,
+  useSendFriendRequest,
+  useAcceptFriendRequest,
+  useRemoveFriend,
+} from '../hooks/useSocial';
+import { supabase } from '../services/supabase';
+import type { User } from '../types';
+
+type ProfileScreenRouteProp = RouteProp<{ Profile: { userId?: string } }, 'Profile'>;
+
+export default function ProfileScreen({ navigation }: any) {
+  const route = useRoute<ProfileScreenRouteProp>();
+  const targetUserId = route.params?.userId;
+
+  const { user, userProfile, profileLoading, profileError, signOut } = useAuth();
+  const [publicProfile, setPublicProfile] = useState<User | null>(null);
+  const [publicProfileLoading, setPublicProfileLoading] = useState(false);
+  const [publicProfileError, setPublicProfileError] = useState<string | null>(null);
+
+  // Determine if viewing own profile or someone else's
+  const isOwnProfile = !targetUserId || targetUserId === user?.id;
+  const displayProfile = isOwnProfile ? userProfile : publicProfile;
+
+  // Friendship hooks (only used when viewing another user's profile)
+  const { data: friendshipData } = useFriendshipStatus(
+    user?.id,
+    targetUserId
+  );
+  const friendshipStatus = friendshipData?.status || 'none';
+
+  const sendFriendRequest = useSendFriendRequest(user?.id || '');
+  const acceptFriendRequest = useAcceptFriendRequest(user?.id || '');
+  const removeFriend = useRemoveFriend(user?.id || '');
+
+  // Fetch public profile if viewing another user
+  useEffect(() => {
+    if (!isOwnProfile && targetUserId) {
+      fetchPublicProfile(targetUserId);
+    }
+  }, [targetUserId, isOwnProfile]);
+
+  const fetchPublicProfile = async (userId: string) => {
+    setPublicProfileLoading(true);
+    setPublicProfileError(null);
+
+    try {
+      const { data, error } = await supabase
+        .from('users')
+        .select('id, username, display_name, avatar_url, bio')
+        .eq('id', userId)
+        .single();
+
+      if (error) throw error;
+
+      setPublicProfile(data);
+    } catch (error: any) {
+      console.error('[ProfileScreen] Failed to fetch public profile:', error);
+      setPublicProfileError(error.message || 'Failed to load profile');
+    } finally {
+      setPublicProfileLoading(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    Alert.alert(
+      'Sign Out',
+      'Are you sure you want to sign out?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Sign Out',
+          style: 'destructive',
+          onPress: async () => {
+            console.log('[ProfileScreen] User signing out');
+            await signOut();
+          },
+        },
+      ]
+    );
+  };
+
+  const handleAddFriend = async () => {
+    if (!targetUserId) return;
+    await sendFriendRequest.mutateAsync(targetUserId);
+  };
+
+  const handleAcceptRequest = async () => {
+    if (!targetUserId) return;
+    await acceptFriendRequest.mutateAsync(targetUserId);
+  };
+
+  const handleRemoveFriend = async () => {
+    if (!targetUserId) return;
+
+    Alert.alert(
+      'Remove Friend',
+      `Are you sure you want to remove ${displayProfile?.display_name || 'this user'} from your friends?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: async () => {
+            await removeFriend.mutateAsync(targetUserId);
+          },
+        },
+      ]
+    );
+  };
+
+  const renderFriendActionButton = () => {
+    if (isOwnProfile) return null;
+
+    switch (friendshipStatus) {
+      case 'none':
+        return (
+          <TouchableOpacity
+            className="bg-primary py-3 rounded-lg mb-3"
+            onPress={handleAddFriend}
+            disabled={sendFriendRequest.isPending}
+          >
+            <Text className="text-background text-center font-bodyBold">
+              {sendFriendRequest.isPending ? 'Sending...' : 'Add Friend'}
+            </Text>
+          </TouchableOpacity>
+        );
+
+      case 'pending_sent':
+        return (
+          <View className="bg-card border border-primary py-3 rounded-lg mb-3">
+            <Text className="text-textSecondary text-center font-bodyBold">
+              Friend Request Sent
+            </Text>
+          </View>
+        );
+
+      case 'pending_received':
+        return (
+          <TouchableOpacity
+            className="bg-primary py-3 rounded-lg mb-3"
+            onPress={handleAcceptRequest}
+            disabled={acceptFriendRequest.isPending}
+          >
+            <Text className="text-background text-center font-bodyBold">
+              {acceptFriendRequest.isPending ? 'Accepting...' : 'Accept Friend Request'}
+            </Text>
+          </TouchableOpacity>
+        );
+
+      case 'friends':
+        return (
+          <View>
+            <View className="bg-card border border-primary py-3 rounded-lg mb-3">
+              <Text className="text-primary text-center font-bodyBold">
+                Friends ✓
+              </Text>
+            </View>
+            <TouchableOpacity
+              className="bg-error py-3 rounded-lg mb-3"
+              onPress={handleRemoveFriend}
+              disabled={removeFriend.isPending}
+            >
+              <Text className="text-text text-center font-bodyBold">
+                {removeFriend.isPending ? 'Removing...' : 'Remove Friend'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        );
+
+      case 'blocked':
+        return (
+          <View className="bg-card border border-error py-3 rounded-lg mb-3">
+            <Text className="text-textSecondary text-center font-bodyBold">
+              Blocked
+            </Text>
+          </View>
+        );
+
+      default:
+        return null;
+    }
+  };
+
+  const loading = isOwnProfile ? profileLoading : publicProfileLoading;
+  const error = isOwnProfile ? profileError : publicProfileError;
+
+  return (
+    <ScrollView className="flex-1 bg-background">
+      <View className="p-6">
+        {/* Header */}
+        <Text className="text-text text-2xl font-headingBold mb-8 mt-4">
+          {isOwnProfile ? 'My Profile' : `${displayProfile?.display_name || 'User'}'s Profile`}
+        </Text>
+
+        {/* Loading State */}
+        {loading && (
+          <View className="items-center py-12">
+            <ActivityIndicator size="large" color="#4ade80" />
+            <Text className="text-textSecondary mt-4">Loading profile...</Text>
+          </View>
+        )}
+
+        {/* Error State */}
+        {!loading && error && (
+          <View className="bg-card border border-error rounded-lg p-4 mb-6">
+            <Text className="text-error font-bodyBold mb-2">Error Loading Profile</Text>
+            <Text className="text-textSecondary text-sm">{error}</Text>
+          </View>
+        )}
+
+        {/* Profile Content */}
+        {!loading && displayProfile && (
+          <>
+            {/* Avatar and Name */}
+            <View className="items-center mb-8">
+              <View className="w-24 h-24 bg-card rounded-full items-center justify-center mb-4 border-2 border-primary">
+                <Text className="text-5xl">👤</Text>
+              </View>
+
+              <Text className="text-text text-2xl font-headingBold">
+                {displayProfile.display_name || 'User'}
+              </Text>
+
+              {displayProfile.username ? (
+                <Text className="text-textSecondary text-base mt-1">
+                  @{displayProfile.username}
+                </Text>
+              ) : (
+                <Text className="text-textTertiary text-sm mt-1 italic">
+                  Username not set
+                </Text>
+              )}
+            </View>
+
+            {/* Bio */}
+            {displayProfile.bio && (
+              <View className="mb-6">
+                <Text className="text-textSecondary text-sm mb-2">{displayProfile.bio}</Text>
+              </View>
+            )}
+
+            {/* Friend Action Buttons (for public profiles) */}
+            {!isOwnProfile && renderFriendActionButton()}
+
+            {/* Actions (for own profile) */}
+            {isOwnProfile && (
+              <View className="gap-3">
+                {/* Edit Profile Button */}
+                <TouchableOpacity
+                  className="bg-primary py-3 rounded-lg"
+                  onPress={() => navigation.navigate('EditProfile')}
+                >
+                  <Text className="text-background text-center font-bodyBold">
+                    Edit Profile
+                  </Text>
+                </TouchableOpacity>
+
+                {/* Sign Out Button */}
+                <TouchableOpacity
+                  className="bg-error py-3 rounded-lg"
+                  onPress={handleSignOut}
+                >
+                  <Text className="text-text text-center font-bodyBold">
+                    Sign Out
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
+            {/* Coming Soon */}
+            <View className="mt-8 py-6 border-t border-border">
+              <Text className="text-textSecondary text-center text-sm">
+                {isOwnProfile
+                  ? 'More profile features coming soon'
+                  : 'Movie lists and activity coming soon'}
+              </Text>
+            </View>
+          </>
+        )}
+      </View>
+    </ScrollView>
+  );
+}
