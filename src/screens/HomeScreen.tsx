@@ -5,7 +5,6 @@ import {
   FlatList,
   RefreshControl,
   TouchableOpacity,
-  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -18,9 +17,11 @@ import { useAuth } from '../contexts/AuthContext';
 import { ActivityFeedItem } from '../components/social/ActivityFeedItem';
 import { ActivityFeedItemSkeleton } from '../components/social/ActivityFeedItemSkeleton';
 import { FeaturedMovies } from '../components/movie/FeaturedMovies';
+import EditReviewModal from '../components/movie/EditReviewModal';
 import EmptyState from '../components/ui/EmptyState';
 import type { ActivityFeedItem as ActivityType } from '../types';
 import type { HomeStackParamList, TabNavigatorParamList } from '../types/navigation';
+import { logger } from '../utils/logger';
 
 type NavigationProp = CompositeNavigationProp<
   NativeStackNavigationProp<HomeStackParamList>,
@@ -31,7 +32,7 @@ export default function HomeScreen() {
   const navigation = useNavigation<NavigationProp>();
   const { userProfile } = useAuth();
   const [refreshing, setRefreshing] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [editingActivity, setEditingActivity] = useState<ActivityType | null>(null);
 
   // Fetch activity from followed users only
   const { data: activities = [], isLoading, error, refetch } = useFollowedUsersFeed(
@@ -39,45 +40,53 @@ export default function HomeScreen() {
     20
   );
 
+  const handleEditReview = (activity: ActivityType) => {
+    logger.debug('[HomeScreen] Opening edit modal for activity:', activity.id);
+    setEditingActivity(activity);
+  };
+
+  const handleCloseEditModal = () => {
+    setEditingActivity(null);
+  };
+
   const onRefresh = async () => {
     setRefreshing(true);
     await refetch();
     setRefreshing(false);
   };
 
-  const handleSearch = () => {
-    if (searchQuery.trim()) {
-      navigation.navigate('Discover', { screen: 'DiscoverMain' });
-    }
+  const handleSearchPress = () => {
+    navigation.navigate('Discover', { screen: 'DiscoverMain', params: { autoFocus: true } });
   };
 
   const renderItem = ({ item }: { item: ActivityType }) => (
-    <ActivityFeedItem activity={item} />
+    <ActivityFeedItem 
+      activity={item}
+      onEditReview={item.user_id === userProfile?.id ? handleEditReview : undefined}
+    />
   );
 
   const renderListHeader = () => (
     <View>
-      {/* Search Bar */}
-      <View className="px-4 pb-4">
-        <View className="flex-row items-center bg-gray-200 rounded-lg px-3 py-2">
+      {/* Search Bar - no extra px since FlatList already has paddingHorizontal */}
+      <View className="pb-4">
+        <TouchableOpacity
+          onPress={handleSearchPress}
+          activeOpacity={0.7}
+          className="flex-row items-center bg-gray-200 rounded-lg px-3 py-3"
+        >
           <Ionicons name="search-outline" size={20} color="#737373" />
-          <TextInput
-            className="flex-1 ml-2 text-sm"
-            placeholder="Search movies, directors, actors"
-            placeholderTextColor="#737373"
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            onSubmitEditing={handleSearch}
-            returnKeyType="search"
-          />
-        </View>
+          <Text className="flex-1 ml-2 text-sm text-gray-600">
+            Search movies, directors, actors
+          </Text>
+        </TouchableOpacity>
       </View>
 
       {/* Featured Movies Carousel */}
       <FeaturedMovies />
 
-      {/* Your Feed Header */}
-      <View className="px-4 pt-4 pb-3">
+      {/* Your Feed Header - no extra px since FlatList already has paddingHorizontal */}
+      <View className="pt-4 pb-3">
         <Text className="text-text text-lg font-bodyBold">Your Feed:</Text>
       </View>
     </View>
@@ -211,6 +220,19 @@ export default function HomeScreen() {
         }
         showsVerticalScrollIndicator={false}
       />
+
+      {/* Edit Review Modal */}
+      {editingActivity && (
+        <EditReviewModal
+          visible={!!editingActivity}
+          activityId={editingActivity.id}
+          userId={userProfile?.id || ''}
+          movieTitle={editingActivity.movies?.title || 'Movie'}
+          initialRating={editingActivity.rating || 0}
+          initialReview={editingActivity.review || ''}
+          onClose={handleCloseEditModal}
+        />
+      )}
     </SafeAreaView>
   );
 }

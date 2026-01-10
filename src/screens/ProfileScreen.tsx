@@ -27,8 +27,10 @@ import {
   useUnfollowUser,
 } from '../hooks/useSocial';
 import { ActivityFeedItem } from '../components/social/ActivityFeedItem';
+import EditReviewModal from '../components/movie/EditReviewModal';
 import { authService } from '../services/auth';
 import type { ProfileStackParamList, TabNavigatorParamList } from '../types/navigation';
+import type { ActivityFeedItem as ActivityType } from '../types';
 import { logger } from '../utils/logger';
 
 type ProfileScreenNavigationProp = CompositeNavigationProp<
@@ -54,6 +56,9 @@ export default function ProfileScreen({ navigation, route }: ProfileScreenProps)
   // Avatar upload state
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [optimisticAvatarUrl, setOptimisticAvatarUrl] = useState<string | null>(null);
+
+  // Edit review modal state
+  const [editingActivity, setEditingActivity] = useState<ActivityType | null>(null);
 
   // Fetch list counts (for own profile)
   const { data: watchedMovies } = useUserMoviesList('watched');
@@ -110,6 +115,15 @@ export default function ProfileScreen({ navigation, route }: ProfileScreenProps)
     } catch (error) {
       logger.error('Share error:', error);
     }
+  };
+
+  const handleEditReview = (activity: ActivityType) => {
+    logger.debug('[ProfileScreen] Opening edit modal for activity:', activity.id);
+    setEditingActivity(activity);
+  };
+
+  const handleCloseEditModal = () => {
+    setEditingActivity(null);
   };
 
   const handleFollowToggle = async () => {
@@ -294,34 +308,50 @@ export default function ProfileScreen({ navigation, route }: ProfileScreenProps)
               {/* Stats Row */}
               <View className="flex-row gap-4">
                 {/* Reviews */}
-                <View className="items-center">
+                <TouchableOpacity className="items-center" activeOpacity={0.7}>
                   <Text className="text-text text-base font-bodyBold">
                     {reviewsCount}
                   </Text>
                   <Text className="text-textSecondary text-xs">
                     reviews
                   </Text>
-                </View>
+                </TouchableOpacity>
 
                 {/* Followers */}
-                <View className="items-center">
+                <TouchableOpacity
+                  className="items-center"
+                  activeOpacity={0.7}
+                  onPress={() => navigation.navigate('FollowersScreen', {
+                    userId: displayUserId,
+                    username: userProfile?.username || 'user',
+                    tab: 'followers',
+                  })}
+                >
                   <Text className="text-text text-base font-bodyBold">
                     {followersCount}
                   </Text>
                   <Text className="text-textSecondary text-xs">
                     followers
                   </Text>
-                </View>
+                </TouchableOpacity>
 
                 {/* Following */}
-                <View className="items-center">
+                <TouchableOpacity
+                  className="items-center"
+                  activeOpacity={0.7}
+                  onPress={() => navigation.navigate('FollowersScreen', {
+                    userId: displayUserId,
+                    username: userProfile?.username || 'user',
+                    tab: 'following',
+                  })}
+                >
                   <Text className="text-text text-base font-bodyBold">
                     {followingCount}
                   </Text>
                   <Text className="text-textSecondary text-xs">
                     following
                   </Text>
-                </View>
+                </TouchableOpacity>
               </View>
             </View>
           </View>
@@ -399,7 +429,7 @@ export default function ProfileScreen({ navigation, route }: ProfileScreenProps)
                 className="flex-row items-center px-4 py-4 border-b border-border"
                 onPress={() => navigation.navigate('Lists', { screen: 'ListsMain' })}
               >
-                <Ionicons name="eye" size={20} color="#ffffff" />
+                <Ionicons name="eye" size={20} color="#4ade80" />
                 <Text className="text-text text-sm font-bodyMedium ml-3 flex-1">
                   Watched
                 </Text>
@@ -414,7 +444,7 @@ export default function ProfileScreen({ navigation, route }: ProfileScreenProps)
                 className="flex-row items-center px-4 py-4 border-b border-border"
                 onPress={() => navigation.navigate('Lists', { screen: 'ListsMain' })}
               >
-                <Ionicons name="bookmark" size={20} color="#60a5fa" />
+                <Ionicons name="bookmark" size={20} color="#fbbf24" />
                 <Text className="text-text text-sm font-bodyMedium ml-3 flex-1">
                   Bookmarked
                 </Text>
@@ -459,6 +489,7 @@ export default function ProfileScreen({ navigation, route }: ProfileScreenProps)
                   key={activity.id}
                   activity={activity}
                   isOwnProfile={isOwnProfile}
+                  onEditReview={isOwnProfile ? handleEditReview : undefined}
                 />
               ))}
             </View>
@@ -477,6 +508,19 @@ export default function ProfileScreen({ navigation, route }: ProfileScreenProps)
           )}
         </View>
       </ScrollView>
+
+      {/* Edit Review Modal */}
+      {editingActivity && (
+        <EditReviewModal
+          visible={!!editingActivity}
+          activityId={editingActivity.id}
+          userId={userProfile?.id || ''}
+          movieTitle={editingActivity.movies?.title || 'Movie'}
+          initialRating={editingActivity.rating || 0}
+          initialReview={editingActivity.review || ''}
+          onClose={handleCloseEditModal}
+        />
+      )}
     </SafeAreaView>
   );
 }

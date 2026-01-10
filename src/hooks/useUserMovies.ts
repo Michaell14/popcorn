@@ -125,10 +125,16 @@ export const useRemoveFromUserMovies = () => {
     onMutate: async (variables) => {
       // Cancel outgoing refetches
       await queryClient.cancelQueries({ queryKey: ['user-movies'] });
+      await queryClient.cancelQueries({ queryKey: ['activity-feed'] });
+      await queryClient.cancelQueries({ queryKey: ['followed-users-feed'] });
+      await queryClient.cancelQueries({ queryKey: ['movie-reviews'] });
 
       // Get all matching queries
       const queryCache = queryClient.getQueryCache();
       const userMoviesQueries = queryCache.findAll({ queryKey: ['user-movies'] });
+      const activityQueries = queryCache.findAll({ queryKey: ['activity-feed'] });
+      const followedQueries = queryCache.findAll({ queryKey: ['followed-users-feed'] });
+      const reviewQueries = queryCache.findAll({ queryKey: ['movie-reviews'] });
       const previousData: any[] = [];
 
       // Optimistically remove the movie from all cached queries for this status
@@ -152,6 +158,25 @@ export const useRemoveFromUserMovies = () => {
         }
       });
 
+      // If removing from watched list, also optimistically remove from activity feeds
+      // Reviews are tied to watched movies - removing from watched means deleting the review
+      if (variables.status === 'watched') {
+        [...activityQueries, ...followedQueries, ...reviewQueries].forEach((query) => {
+          const queryKey = query.queryKey;
+          const oldData = queryClient.getQueryData(queryKey);
+
+          if (oldData) {
+            previousData.push({ queryKey, data: oldData });
+
+            queryClient.setQueryData(queryKey, (old: any) => {
+              if (!old || !Array.isArray(old)) return old;
+              // Remove activities for this movie
+              return old.filter((item: any) => item.movie_id !== variables.movieId);
+            });
+          }
+        });
+      }
+
       return { previousData };
     },
     onError: (_err, _variables, context) => {
@@ -170,6 +195,7 @@ export const useRemoveFromUserMovies = () => {
       // Also invalidate activity feed since removing movies may affect feed
       queryClient.invalidateQueries({ queryKey: ['activity-feed'] });
       queryClient.invalidateQueries({ queryKey: ['followed-users-feed'] });
+      queryClient.invalidateQueries({ queryKey: ['movie-reviews'] });
     },
   });
 };

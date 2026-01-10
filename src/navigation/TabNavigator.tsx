@@ -9,6 +9,7 @@ import SuggestionsScreen from '../screens/SuggestionsScreen';
 import ListsScreen from '../screens/ListsScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import { UserProfileScreen } from '../screens/profile/UserProfileScreen';
+import FollowersScreen from '../screens/profile/FollowersScreen';
 import MovieDetailScreen from '../screens/MovieDetailScreen';
 import PostDetailsScreen from '../screens/PostDetailsScreen';
 import type {
@@ -94,6 +95,11 @@ function ProfileStackScreen() {
       <ProfileStack.Screen
         name="UserProfile"
         component={UserProfileScreen}
+        options={{ presentation: 'card' }}
+      />
+      <ProfileStack.Screen
+        name="FollowersScreen"
+        component={FollowersScreen}
         options={{ presentation: 'card' }}
       />
     </ProfileStack.Navigator>

@@ -10,6 +10,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useAddToUserMovies, useRemoveFromUserMovies, useUserMoviesList } from '../../hooks/useUserMovies';
 import { useDeleteActivity } from '../../hooks/useActivityFeed';
 import UserAvatar from '../ui/UserAvatar';
+import RatingBadge from '../ui/RatingBadge';
 import { logger } from '../../utils/logger';
 
 interface ActivityFeedItemProps {
@@ -153,13 +154,6 @@ export function ActivityFeedItem({ activity, isOwnProfile = false, onEditReview 
     }
   };
 
-
-  const getRatingColor = (rating: number) => {
-    if (rating >= 8) return '#4ade80'; // Green for high ratings
-    if (rating >= 6) return '#fbbf24'; // Yellow for mid ratings
-    return '#ef4444'; // Red for low ratings
-  };
-
   const handleMenuPress = () => {
     if (Platform.OS === 'ios') {
       showIOSActionSheet();
@@ -211,12 +205,15 @@ export function ActivityFeedItem({ activity, isOwnProfile = false, onEditReview 
           text: 'Delete',
           style: 'destructive',
           onPress: () => {
+            logger.debug('[ActivityFeedItem] Deleting activity:', activity.id);
             deleteActivity(activity.id, {
               onSuccess: () => {
                 logger.debug('[ActivityFeedItem] Review deleted successfully');
+                Alert.alert('Success', 'Review deleted');
               },
               onError: (error: any) => {
-                Alert.alert('Error', 'Failed to delete review');
+                const errorMessage = error?.message || 'Failed to delete review';
+                Alert.alert('Error', errorMessage);
                 logger.error('[ActivityFeedItem] Delete error:', error);
               },
             });
@@ -257,11 +254,12 @@ export function ActivityFeedItem({ activity, isOwnProfile = false, onEditReview 
           />
         </TouchableOpacity>
 
-        {/* Activity Content */}
-        <View className="flex-1">
-          {/* User Info Row with Rating Circle and Menu */}
-          <View className="flex-row justify-between mb-2">
-            <View className="flex-1 mr-2">
+        {/* Activity Content - using flex-col with tight gaps */}
+        <View className="flex-1 gap-y-2">
+          {/* Header Row: User Info + Score */}
+          <View className="flex-row items-start">
+            {/* Left: User info and timestamp */}
+            <View className="flex-1 mr-3">
               <Text className="text-[15px]">
                 <Text
                   onPress={handleUserPress}
@@ -280,114 +278,107 @@ export function ActivityFeedItem({ activity, isOwnProfile = false, onEditReview 
                   {activity.movies?.title || ''}
                 </Text>
               </Text>
+              {/* Timestamp directly below user info */}
+              <Text className="text-textTertiary text-xs mt-0.5">
+                {formatRelativeDate(activity.created_at)}
+              </Text>
             </View>
 
-            <View className="flex-row items-center gap-2">
-              {/* Rating Circle */}
-              {activity.action_type === 'watched' && activity.rating && (
-                <View
-                  className="w-12 h-12 rounded-full items-center justify-center flex-shrink-0"
-                  style={{ backgroundColor: getRatingColor(activity.rating) }}
-                >
-                  <Text className="text-background font-bold text-sm">
-                    {activity.rating.toFixed(1)}
-                  </Text>
-                </View>
-              )}
-
-              {/* Three-dot menu for own reviews */}
-              {canEdit && (
-                <TouchableOpacity
-                  onPress={handleMenuPress}
-                  className="p-2"
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  accessible={true}
-                  accessibilityRole="button"
-                  accessibilityLabel="Review options"
-                  accessibilityHint="Edit or delete your review"
-                >
-                  <Ionicons name="ellipsis-horizontal" size={20} color="#a3a3a3" />
-                </TouchableOpacity>
-              )}
-            </View>
+            {/* Right: Score Badge only */}
+            {activity.action_type === 'watched' && activity.rating && (
+              <RatingBadge rating={activity.rating} size="large" />
+            )}
           </View>
 
-          {/* Review Text */}
+          {/* Review Text (if present) */}
           {activity.review && (
-            <TouchableOpacity onPress={handleComment} activeOpacity={0.7} className="mb-2">
-              <Text className="text-textSecondary text-[15px]" numberOfLines={3}>
+            <TouchableOpacity onPress={handleComment} activeOpacity={0.7}>
+              <Text className="text-text text-[15px] leading-5" numberOfLines={3}>
                 {activity.review}
               </Text>
             </TouchableOpacity>
           )}
 
-          {/* Action Icons */}
-          <View className="flex-row items-center gap-5 mb-1">
-            {/* Like Button */}
-            <TouchableOpacity
-              onPress={handleLike}
-              activeOpacity={0.7}
-              className="flex-row items-center gap-1.5"
-              testID="like-button"
-              accessible={true}
-              accessibilityRole="button"
-              accessibilityLabel={isLiked ? "Unlike post" : "Like post"}
-              accessibilityHint={`${likesCount} likes`}
-            >
-              <Ionicons
-                name={isLiked ? "heart" : "heart-outline"}
-                size={20}
-                color={isLiked ? "#ef4444" : "#a3a3a3"}
-              />
-              {likesCount > 0 && (
-                <Text className="text-textTertiary text-xs">
-                  {likesCount}
-                </Text>
-              )}
-            </TouchableOpacity>
+          {/* Footer Row: Action Icons (left) + Three Dots Menu (right) */}
+          <View className="flex-row items-center justify-between mt-1">
+            {/* Left: Like, Comment, Bookmark */}
+            <View className="flex-row items-center gap-5">
+              {/* Like Button */}
+              <TouchableOpacity
+                onPress={handleLike}
+                activeOpacity={0.7}
+                className="flex-row items-center gap-1.5"
+                testID="like-button"
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel={isLiked ? "Unlike post" : "Like post"}
+                accessibilityHint={`${likesCount} likes`}
+              >
+                <Ionicons
+                  name={isLiked ? "heart" : "heart-outline"}
+                  size={20}
+                  color={isLiked ? "#ef4444" : "#a3a3a3"}
+                />
+                {likesCount > 0 && (
+                  <Text className="text-textTertiary text-xs">
+                    {likesCount}
+                  </Text>
+                )}
+              </TouchableOpacity>
 
-            {/* Comment Button */}
-            <TouchableOpacity
-              onPress={handleComment}
-              activeOpacity={0.7}
-              className="flex-row items-center gap-1.5"
-              testID="comment-button"
-              accessible={true}
-              accessibilityRole="button"
-              accessibilityLabel="View comments"
-              accessibilityHint={`${commentsCount} comments`}
-            >
-              <Ionicons name="chatbubble-outline" size={20} color="#a3a3a3" />
-              {commentsCount > 0 && (
-                <Text className="text-textTertiary text-xs">
-                  {commentsCount}
-                </Text>
-              )}
-            </TouchableOpacity>
+              {/* Comment Button */}
+              <TouchableOpacity
+                onPress={handleComment}
+                activeOpacity={0.7}
+                className="flex-row items-center gap-1.5"
+                testID="comment-button"
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="View comments"
+                accessibilityHint={`${commentsCount} comments`}
+              >
+                <Ionicons name="chatbubble-outline" size={20} color="#a3a3a3" />
+                {commentsCount > 0 && (
+                  <Text className="text-textTertiary text-xs">
+                    {commentsCount}
+                  </Text>
+                )}
+              </TouchableOpacity>
 
-            {/* Bookmark Button */}
-            <TouchableOpacity
-              onPress={handleBookmark}
-              activeOpacity={0.7}
-              className="flex-row items-center gap-1.5"
-              testID="bookmark-button"
-              accessible={true}
-              accessibilityRole="button"
-              accessibilityLabel={isBookmarked ? "Remove bookmark" : "Bookmark movie"}
-              accessibilityHint="Save movie to your bookmarked list"
-            >
-              <Ionicons
-                name={isBookmarked ? "bookmark" : "bookmark-outline"}
-                size={20}
-                color={isBookmarked ? "#fbbf24" : "#a3a3a3"}
-              />
-            </TouchableOpacity>
+              {/* Bookmark Button */}
+              <TouchableOpacity
+                onPress={handleBookmark}
+                activeOpacity={0.7}
+                className="flex-row items-center gap-1.5"
+                testID="bookmark-button"
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel={isBookmarked ? "Remove bookmark" : "Bookmark movie"}
+                accessibilityHint="Save movie to your bookmarked list"
+              >
+                <Ionicons
+                  name={isBookmarked ? "bookmark" : "bookmark-outline"}
+                  size={20}
+                  color={isBookmarked ? "#fbbf24" : "#a3a3a3"}
+                />
+              </TouchableOpacity>
+            </View>
+
+            {/* Right: Three-dot menu */}
+            {canEdit && (
+              <TouchableOpacity
+                onPress={handleMenuPress}
+                className="p-1"
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                accessible={true}
+                accessibilityRole="button"
+                accessibilityLabel="Review options"
+                accessibilityHint="Edit or delete your review"
+              >
+                <Ionicons name="ellipsis-horizontal" size={18} color="#737373" />
+              </TouchableOpacity>
+            )}
           </View>
-
-          {/* Timestamp */}
-          <Text className="text-textTertiary text-xs">
-            {formatRelativeDate(activity.created_at)}
-          </Text>
         </View>
       </View>
 

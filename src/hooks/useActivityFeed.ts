@@ -107,38 +107,11 @@ export function useUpdateActivityReview(activityId: string, userId: string) {
       if (!result.success) {
         throw new Error(result.error || 'Failed to update review');
       }
-      return result;
+      return { ...result, rating, review };
     },
-    onSuccess: () => {
-      // Invalidate all relevant queries
-      queryClient.invalidateQueries({ queryKey: ['activity-feed'] });
-      queryClient.invalidateQueries({ queryKey: ['followed-users-feed'] });
-      queryClient.invalidateQueries({ queryKey: ['movie-reviews'] });
-      queryClient.invalidateQueries({ queryKey: ['user-movies'] });
-      logger.debug('[useUpdateActivityReview] Review updated successfully');
-    },
-    onError: (error: any) => {
-      logger.error('[useUpdateActivityReview] Failed to update review:', error);
-    },
-  });
-}
-
-/**
- * Hook to delete an activity (review)
- * @param userId - Current user ID
- */
-export function useDeleteActivity(userId: string) {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async (activityId: string) => {
-      const result = await deleteActivity(activityId, userId);
-      if (!result.success) {
-        throw new Error(result.error || 'Failed to delete activity');
-      }
-      return result;
-    },
-    onMutate: async (activityId) => {
+    onMutate: async ({ rating, review }) => {
+      logger.debug('[useUpdateActivityReview] Optimistic update - updating:', activityId);
+      
       // Cancel outgoing queries
       await queryClient.cancelQueries({ queryKey: ['activity-feed'] });
       await queryClient.cancelQueries({ queryKey: ['followed-users-feed'] });
@@ -151,7 +124,105 @@ export function useDeleteActivity(userId: string) {
       const reviewQueries = queryCache.findAll({ queryKey: ['movie-reviews'] });
       const previousData: any[] = [];
 
-      // Optimistically remove from all feeds
+      // Helper function to update activity item
+      const updateActivityItem = (item: any) => {
+        if (item.id === activityId) {
+          return {
+            ...item,
+            rating,
+            review,
+          };
+        }
+        return item;
+      };
+
+      // Optimistically update all feeds
+      [...activityQueries, ...followedQueries, ...reviewQueries].forEach((query) => {
+        const queryKey = query.queryKey;
+        const oldData = queryClient.getQueryData(queryKey);
+
+        if (oldData) {
+          previousData.push({ queryKey, data: oldData });
+
+          queryClient.setQueryData(queryKey, (old: any) => {
+            if (!old || !Array.isArray(old)) return old;
+            return old.map(updateActivityItem);
+          });
+        }
+      });
+
+      return { previousData };
+    },
+    onError: (error, _variables, context) => {
+      logger.error('[useUpdateActivityReview] Failed to update review:', error);
+      // Rollback on error
+      if (context?.previousData) {
+        context.previousData.forEach(({ queryKey, data }) => {
+          queryClient.setQueryData(queryKey, data);
+        });
+      }
+    },
+    onSuccess: () => {
+      logger.debug('[useUpdateActivityReview] Review updated successfully');
+    },
+    onSettled: () => {
+      // Invalidate all relevant queries to ensure consistency
+      queryClient.invalidateQueries({ queryKey: ['activity-feed'] });
+      queryClient.invalidateQueries({ queryKey: ['followed-users-feed'] });
+      queryClient.invalidateQueries({ queryKey: ['movie-reviews'] });
+      queryClient.invalidateQueries({ queryKey: ['user-movies'] });
+    },
+  });
+}
+
+/**
+ * Hook to delete an activity (review)
+ * Also removes the movie from the watched list since reviews are tied to watched movies
+ * @param userId - Current user ID
+ */
+export function useDeleteActivity(userId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (activityId: string) => {
+      logger.debug('[useDeleteActivity] Deleting activity:', activityId);
+      const result = await deleteActivity(activityId, userId);
+      if (!result.success) {
+        throw new Error(result.error || 'Failed to delete activity');
+      }
+      logger.debug('[useDeleteActivity] Delete successful');
+      return result;
+    },
+    onMutate: async (activityId) => {
+      logger.debug('[useDeleteActivity] Optimistic update - removing:', activityId);
+      
+      // Cancel outgoing queries
+      await queryClient.cancelQueries({ queryKey: ['activity-feed'] });
+      await queryClient.cancelQueries({ queryKey: ['followed-users-feed'] });
+      await queryClient.cancelQueries({ queryKey: ['movie-reviews'] });
+      await queryClient.cancelQueries({ queryKey: ['user-movies'] });
+
+      // Get all matching queries and store previous data
+      const queryCache = queryClient.getQueryCache();
+      const activityQueries = queryCache.findAll({ queryKey: ['activity-feed'] });
+      const followedQueries = queryCache.findAll({ queryKey: ['followed-users-feed'] });
+      const reviewQueries = queryCache.findAll({ queryKey: ['movie-reviews'] });
+      const userMoviesQueries = queryCache.findAll({ queryKey: ['user-movies'] });
+      const previousData: any[] = [];
+
+      // Find the movie_id from the activity being deleted (for user-movies optimistic update)
+      let movieIdToRemove: number | null = null;
+      activityQueries.forEach((query) => {
+        const data = queryClient.getQueryData(query.queryKey) as any[];
+        if (data && Array.isArray(data)) {
+          const activity = data.find((item: any) => item.id === activityId);
+          if (activity?.movie_id) {
+            movieIdToRemove = activity.movie_id;
+          }
+        }
+      });
+
+      // Optimistically remove from all activity feeds
       [...activityQueries, ...followedQueries, ...reviewQueries].forEach((query) => {
         const queryKey = query.queryKey;
         const oldData = queryClient.getQueryData(queryKey);
@@ -166,16 +237,39 @@ export function useDeleteActivity(userId: string) {
         }
       });
 
-      return { previousData };
+      // Also optimistically remove from user-movies (watched list)
+      if (movieIdToRemove) {
+        userMoviesQueries.forEach((query) => {
+          const queryKey = query.queryKey;
+          // Only update watched queries
+          if (queryKey[1] === 'watched') {
+            const oldData = queryClient.getQueryData(queryKey);
+
+            if (oldData) {
+              previousData.push({ queryKey, data: oldData });
+
+              queryClient.setQueryData(queryKey, (old: any) => {
+                if (!old || !Array.isArray(old)) return old;
+                return old.filter((item: any) => item.movie_id !== movieIdToRemove);
+              });
+            }
+          }
+        });
+      }
+
+      return { previousData, movieIdToRemove };
     },
-    onError: (_err, _variables, context) => {
+    onError: (err, _variables, context) => {
+      logger.error('[useDeleteActivity] Delete failed, rolling back:', err);
       // Rollback on error
       if (context?.previousData) {
         context.previousData.forEach(({ queryKey, data }) => {
           queryClient.setQueryData(queryKey, data);
         });
       }
-      logger.error('[useDeleteActivity] Failed to delete activity:', _err);
+    },
+    onSuccess: () => {
+      logger.debug('[useDeleteActivity] Activity and associated watched movie deleted successfully');
     },
     onSettled: () => {
       // Refetch to ensure consistency
@@ -183,7 +277,6 @@ export function useDeleteActivity(userId: string) {
       queryClient.invalidateQueries({ queryKey: ['followed-users-feed'] });
       queryClient.invalidateQueries({ queryKey: ['movie-reviews'] });
       queryClient.invalidateQueries({ queryKey: ['user-movies'] });
-      logger.debug('[useDeleteActivity] Activity deleted successfully');
     },
   });
 }

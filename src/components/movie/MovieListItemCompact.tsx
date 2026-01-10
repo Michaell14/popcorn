@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet, Platform, ActionSheetIOS, Ale
 import { Ionicons } from '@expo/vector-icons';
 import { Movie, UserMovie } from '../../types';
 import { SPACING } from '../../constants/spacing';
+import RatingBadge from '../ui/RatingBadge';
 
 interface MovieListItemCompactProps {
   movie: Movie;
@@ -10,7 +11,7 @@ interface MovieListItemCompactProps {
   listType: 'watched' | 'bookmarked' | 'avoided';
   onPress: () => void;
   onRemove: () => void;
-  onUpdateRating?: (rating: number) => void;
+  onUpdateRating?: () => void;
   onMoveToList?: (targetList: 'watched' | 'bookmarked' | 'avoided') => void;
 }
 
@@ -38,36 +39,35 @@ export default function MovieListItemCompact({
     const options: string[] = [];
     const callbacks: (() => void)[] = [];
 
-    // Edit Rating (only for watched movies)
-    if (listType === 'watched' && onUpdateRating) {
+    // Edit Rating (for watched movies, or bookmarked movies with a rating)
+    if ((listType === 'watched' || (listType === 'bookmarked' && rating)) && onUpdateRating) {
       options.push('Edit Rating');
       callbacks.push(handleEditRating);
     }
 
-    // Move to other lists
-    if (listType !== 'bookmarked' && onMoveToList) {
-      options.push('Move to Bookmarked');
-      callbacks.push(() => onMoveToList('bookmarked'));
-    }
-
-    if (listType !== 'watched' && onMoveToList) {
+    // Move to other lists (only for watched and avoided, not bookmarked)
+    if (listType === 'avoided' && onMoveToList) {
       options.push('Move to Watched');
       callbacks.push(() => onMoveToList('watched'));
     }
 
-    if (listType !== 'avoided' && onMoveToList) {
+    if (listType === 'watched' && onMoveToList) {
       options.push('Move to Avoided');
       callbacks.push(() => onMoveToList('avoided'));
     }
 
-    // Remove from list
-    options.push('Remove from List');
+    // Remove/Unbookmark from list
+    if (listType === 'bookmarked') {
+      options.push('Unbookmark');
+    } else {
+      options.push('Remove from List');
+    }
     callbacks.push(handleRemoveConfirmation);
 
     // Cancel
     options.push('Cancel');
 
-    const destructiveButtonIndex = options.length - 2; // "Remove from List"
+    const destructiveButtonIndex = options.length - 2; // "Remove from List" or "Unbookmark"
     const cancelButtonIndex = options.length - 1;
 
     ActionSheetIOS.showActionSheetWithOptions(
@@ -87,37 +87,23 @@ export default function MovieListItemCompact({
 
   const handleEditRating = () => {
     if (!onUpdateRating) return;
-
-    Alert.prompt(
-      'Edit Rating',
-      'Enter a rating from 1-10',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Save',
-          onPress: (value) => {
-            const numRating = parseFloat(value || '0');
-            if (numRating >= 1 && numRating <= 10) {
-              onUpdateRating(numRating);
-            } else {
-              Alert.alert('Invalid Rating', 'Please enter a number between 1 and 10');
-            }
-          },
-        },
-      ],
-      'plain-text',
-      rating?.toString() || ''
-    );
+    onUpdateRating();
   };
 
   const handleRemoveConfirmation = () => {
+    const title = listType === 'bookmarked' ? 'Unbookmark Movie' : 'Remove Movie';
+    const message = listType === 'bookmarked' 
+      ? `Remove "${movie.title}" from your bookmarks?`
+      : `Remove "${movie.title}" from ${listType} list?`;
+    const buttonText = listType === 'bookmarked' ? 'Unbookmark' : 'Remove';
+    
     Alert.alert(
-      'Remove Movie',
-      `Remove "${movie.title}" from ${listType} list?`,
+      title,
+      message,
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Remove',
+          text: buttonText,
           style: 'destructive',
           onPress: onRemove,
         },
@@ -131,9 +117,6 @@ export default function MovieListItemCompact({
       switch (action) {
         case 'editRating':
           handleEditRating();
-          break;
-        case 'moveToBookmarked':
-          onMoveToList?.('bookmarked');
           break;
         case 'moveToWatched':
           onMoveToList?.('watched');
@@ -167,13 +150,10 @@ export default function MovieListItemCompact({
         </Text>
       </View>
 
-      {/* User Rating (if watched) */}
+      {/* User Rating (if available) */}
       {rating && (
-        <View className="flex-row items-center mr-3">
-          <Ionicons name="star" size={14} color="#fbbf24" />
-          <Text className="text-yellow text-sm ml-1 font-bodyMedium min-w-[24px]">
-            {rating}
-          </Text>
+        <View className="mr-3">
+          <RatingBadge rating={rating} size="small" />
         </View>
       )}
 
@@ -217,8 +197,8 @@ export default function MovieListItemCompact({
 
             {/* Menu Options */}
             <View className="pb-4">
-              {/* Edit Rating */}
-              {listType === 'watched' && onUpdateRating && (
+              {/* Edit Rating (for watched movies, or bookmarked movies with a rating) */}
+              {(listType === 'watched' || (listType === 'bookmarked' && rating)) && onUpdateRating && (
                 <TouchableOpacity
                   className="px-4 py-4 border-b border-border/30"
                   onPress={() => handleAndroidMenuAction('editRating')}
@@ -231,22 +211,8 @@ export default function MovieListItemCompact({
                 </TouchableOpacity>
               )}
 
-              {/* Move to Bookmarked */}
-              {listType !== 'bookmarked' && onMoveToList && (
-                <TouchableOpacity
-                  className="px-4 py-4 border-b border-border/30"
-                  onPress={() => handleAndroidMenuAction('moveToBookmarked')}
-                  activeOpacity={0.7}
-                >
-                  <View className="flex-row items-center">
-                    <Ionicons name="bookmark-outline" size={20} color="#ffffff" />
-                    <Text className="text-text text-base ml-3">Move to Bookmarked</Text>
-                  </View>
-                </TouchableOpacity>
-              )}
-
-              {/* Move to Watched */}
-              {listType !== 'watched' && onMoveToList && (
+              {/* Move to Watched (only for avoided list) */}
+              {listType === 'avoided' && onMoveToList && (
                 <TouchableOpacity
                   className="px-4 py-4 border-b border-border/30"
                   onPress={() => handleAndroidMenuAction('moveToWatched')}
@@ -259,8 +225,8 @@ export default function MovieListItemCompact({
                 </TouchableOpacity>
               )}
 
-              {/* Move to Avoided */}
-              {listType !== 'avoided' && onMoveToList && (
+              {/* Move to Avoided (only for watched list) */}
+              {listType === 'watched' && onMoveToList && (
                 <TouchableOpacity
                   className="px-4 py-4 border-b border-border/30"
                   onPress={() => handleAndroidMenuAction('moveToAvoided')}
@@ -273,15 +239,17 @@ export default function MovieListItemCompact({
                 </TouchableOpacity>
               )}
 
-              {/* Remove from List */}
+              {/* Remove/Unbookmark from List */}
               <TouchableOpacity
                 className="px-4 py-4 border-b border-border/30"
                 onPress={() => handleAndroidMenuAction('remove')}
                 activeOpacity={0.7}
               >
                 <View className="flex-row items-center">
-                  <Ionicons name="trash-outline" size={20} color="#ef4444" />
-                  <Text className="text-error text-base ml-3">Remove from List</Text>
+                  <Ionicons name={listType === 'bookmarked' ? 'bookmark-outline' : 'trash-outline'} size={20} color="#ef4444" />
+                  <Text className="text-error text-base ml-3">
+                    {listType === 'bookmarked' ? 'Unbookmark' : 'Remove from List'}
+                  </Text>
                 </View>
               </TouchableOpacity>
 

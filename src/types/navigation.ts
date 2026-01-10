@@ -18,7 +18,7 @@ export type ListsStackParamList = {
 
 // Discover Stack Params
 export type DiscoverStackParamList = {
-  DiscoverMain: undefined;
+  DiscoverMain: { autoFocus?: boolean } | undefined;
   MovieDetail: { movieId: number };
   UserProfile: { userId: string };
 };
@@ -38,6 +38,7 @@ export type ProfileStackParamList = {
   MovieDetail: { movieId: number };
   PostDetails: { activityId: string };
   UserProfile: { userId: string };
+  FollowersScreen: { userId: string; username: string; tab: 'followers' | 'following' };
 };
 
 // Tab Navigator Params

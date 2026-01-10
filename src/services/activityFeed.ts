@@ -386,6 +386,7 @@ export async function getMovieReviews(movieId: number, currentUserId?: string, l
 
 /**
  * Updates an activity's rating and review text
+ * Updates both activity_feed table and user_movies table to keep them in sync
  * @param activityId - Activity ID to update
  * @param userId - User ID (must be the owner)
  * @param rating - New rating (1-10)
@@ -399,18 +400,58 @@ export async function updateActivityReview(
   review: string
 ) {
   try {
-    const { error } = await supabase
+    // First, get the activity to find the movie_id and verify ownership
+    const { data: activity, error: fetchError } = await supabase
       .from('activity_feed')
+      .select('id, user_id, movie_id')
+      .eq('id', activityId)
+      .single();
+
+    if (fetchError) {
+      logger.error('[ActivityFeed] Error fetching activity for update:', fetchError);
+      return { success: false, error: 'Activity not found' };
+    }
+
+    if (!activity) {
+      return { success: false, error: 'Activity not found' };
+    }
+
+    if (activity.user_id !== userId) {
+      return { success: false, error: 'You do not have permission to edit this review' };
+    }
+
+    // Update the activity_feed table directly
+    const { error: activityError } = await supabase
+      .from('activity_feed')
+      .update({
+        rating,
+        review,
+      })
+      .eq('id', activityId)
+      .eq('user_id', userId);
+
+    if (activityError) {
+      logger.error('[ActivityFeed] Error updating activity_feed:', activityError);
+      throw activityError;
+    }
+
+    // Also update user_movies to keep them in sync
+    const { error: userMoviesError } = await supabase
+      .from('user_movies')
       .update({
         rating,
         review,
         updated_at: new Date().toISOString(),
       })
-      .eq('id', activityId)
-      .eq('user_id', userId); // Ensure user owns this activity
+      .eq('user_id', userId)
+      .eq('movie_id', activity.movie_id)
+      .eq('status', 'watched');
 
-    if (error) throw error;
+    if (userMoviesError) {
+      logger.warn('[ActivityFeed] Error updating user_movies (non-critical):', userMoviesError);
+    }
 
+    logger.debug('[ActivityFeed] Review updated successfully for activity:', activityId);
     return { success: true, error: null };
   } catch (error: any) {
     logger.error('[ActivityFeed] Failed to update activity review:', error);
@@ -419,25 +460,153 @@ export async function updateActivityReview(
 }
 
 /**
- * Deletes an activity (review)
- * @param activityId - Activity ID to delete
+ * Updates a review by movie ID (used from Lists screen where we don't have activity ID)
+ * Updates both activity_feed table and user_movies table to keep them in sync
+ * @param movieId - The movie ID
+ * @param userId - User ID (must be the owner)
+ * @param rating - New rating (1-10)
+ * @param review - New review text
+ * @returns Object with success flag and error if any
+ */
+export async function updateReviewByMovieId(
+  movieId: number,
+  userId: string,
+  rating: number,
+  review: string
+) {
+  try {
+    logger.debug('[ActivityFeed] Updating review by movie ID:', { movieId, userId });
+
+    // Update user_movies table
+    const { error: userMoviesError } = await supabase
+      .from('user_movies')
+      .update({
+        rating,
+        review,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('user_id', userId)
+      .eq('movie_id', movieId)
+      .eq('status', 'watched');
+
+    if (userMoviesError) {
+      logger.error('[ActivityFeed] Error updating user_movies:', userMoviesError);
+      throw userMoviesError;
+    }
+
+    // Also update activity_feed table to keep them in sync
+    const { error: activityError } = await supabase
+      .from('activity_feed')
+      .update({
+        rating,
+        review,
+      })
+      .eq('user_id', userId)
+      .eq('movie_id', movieId);
+
+    if (activityError) {
+      logger.warn('[ActivityFeed] Error updating activity_feed (non-critical):', activityError);
+    }
+
+    logger.debug('[ActivityFeed] Review updated successfully for movie:', movieId);
+    return { success: true, error: null };
+  } catch (error: any) {
+    logger.error('[ActivityFeed] Failed to update review by movie ID:', error);
+    return { success: false, error: error.message };
+  }
+}
+
+/**
+ * Deletes an activity (review) from the activity_feed table
+ * Also removes the movie from the watched list (user_movies) since reviews are tied to watched movies
+ * @param activityId - Activity ID from activity_feed table
  * @param userId - User ID (must be the owner)
  * @returns Object with success flag and error if any
  */
 export async function deleteActivity(activityId: string, userId: string) {
   try {
-    // First delete associated likes and comments
-    await supabase.from('post_likes').delete().eq('activity_id', activityId);
-    await supabase.from('post_comments').delete().eq('activity_id', activityId);
+    logger.debug('[ActivityFeed] Attempting to delete activity:', { activityId, userId });
 
-    // Then delete the activity
+    // First, verify the activity exists and belongs to this user
+    const { data: existing, error: fetchError } = await supabase
+      .from('activity_feed')
+      .select('id, user_id, movie_id, action_type')
+      .eq('id', activityId)
+      .single();
+
+    if (fetchError) {
+      logger.error('[ActivityFeed] Error fetching activity:', fetchError);
+      return { success: false, error: 'Activity not found' };
+    }
+
+    if (!existing) {
+      logger.warn('[ActivityFeed] Activity not found:', activityId);
+      return { success: false, error: 'Activity not found' };
+    }
+
+    if (existing.user_id !== userId) {
+      logger.warn('[ActivityFeed] User does not own this activity:', { activityId, ownerId: existing.user_id, requesterId: userId });
+      return { success: false, error: 'You do not have permission to delete this activity' };
+    }
+
+    logger.debug('[ActivityFeed] Activity found, proceeding with delete:', existing);
+
+    // Delete associated likes
+    const { error: likesError } = await supabase
+      .from('post_likes')
+      .delete()
+      .eq('activity_id', activityId);
+    
+    if (likesError) {
+      logger.warn('[ActivityFeed] Error deleting likes:', likesError);
+    }
+
+    // Delete associated comments
+    const { error: commentsError } = await supabase
+      .from('post_comments')
+      .delete()
+      .eq('activity_id', activityId);
+    
+    if (commentsError) {
+      logger.warn('[ActivityFeed] Error deleting comments:', commentsError);
+    }
+
+    // Delete the activity from activity_feed table
     const { error } = await supabase
       .from('activity_feed')
       .delete()
       .eq('id', activityId)
-      .eq('user_id', userId); // Ensure user owns this activity
+      .eq('user_id', userId);
 
-    if (error) throw error;
+    if (error) {
+      logger.error('[ActivityFeed] Delete error:', error);
+      // Check if it's an RLS error
+      if (error.code === '42501' || error.message?.includes('policy')) {
+        return { success: false, error: 'Permission denied. Please contact support.' };
+      }
+      throw error;
+    }
+
+    logger.debug('[ActivityFeed] Activity deleted successfully');
+
+    // Also remove from user_movies if this was a watched movie
+    // Reviews are tied to the watched list - deleting a review means removing from watched
+    if (existing.movie_id && (existing.action_type === 'watched' || existing.action_type === 'reviewed')) {
+      logger.debug('[ActivityFeed] Removing movie from watched list:', existing.movie_id);
+      
+      const { error: deleteMovieError } = await supabase
+        .from('user_movies')
+        .delete()
+        .eq('user_id', userId)
+        .eq('movie_id', existing.movie_id)
+        .eq('status', 'watched');
+
+      if (deleteMovieError) {
+        logger.warn('[ActivityFeed] Error removing from user_movies:', deleteMovieError);
+      } else {
+        logger.debug('[ActivityFeed] Movie removed from watched list');
+      }
+    }
 
     return { success: true, error: null };
   } catch (error: any) {

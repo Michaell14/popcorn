@@ -9,10 +9,14 @@ import {
   Platform,
   Alert,
   ScrollView,
+  Image,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useAuth } from '../../contexts/AuthContext';
 import { supabase } from '../../services/supabase';
+import { authService } from '../../services/auth';
 import { logger } from '../../utils/logger';
 
 type AuthStackParamList = {
@@ -33,14 +37,94 @@ export default function EditProfileScreen({ navigation }: EditProfileScreenProps
   const [displayName, setDisplayName] = useState('');
   const [bio, setBio] = useState('');
   const [loading, setLoading] = useState(false);
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (userProfile) {
       setUsername(userProfile.username || '');
       setDisplayName(userProfile.display_name || '');
       setBio(userProfile.bio || '');
+      setAvatarUrl(userProfile.avatar_url || null);
     }
   }, [userProfile]);
+
+  const handlePickImage = async () => {
+    try {
+      // Request permissions
+      const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (!permissionResult.granted) {
+        Alert.alert(
+          'Permission Required',
+          'Please allow access to your photo library to upload a profile picture.'
+        );
+        return;
+      }
+
+      // Pick image
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: 'images' as any,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.7,
+      });
+
+      if (result.canceled || !result.assets || !result.assets[0]) {
+        return;
+      }
+
+      const selectedImage = result.assets[0];
+
+      if (!userProfile) {
+        Alert.alert('Error', 'User profile not loaded. Please try again.');
+        return;
+      }
+
+      // Set optimistic UI
+      setAvatarUrl(selectedImage.uri);
+      setIsUploadingAvatar(true);
+
+      // Extract file extension
+      const fileExtension = selectedImage.uri.split('.').pop() || 'jpg';
+
+      // Upload to Supabase
+      const uploadResult = await authService.uploadAvatar(
+        userProfile.id,
+        selectedImage.uri,
+        fileExtension
+      );
+
+      if (uploadResult.error) {
+        throw new Error(uploadResult.error);
+      }
+
+      // Update profile with new avatar URL
+      const updateResult = await authService.updateProfile(userProfile.id, {
+        avatar_url: uploadResult.url || undefined,
+      });
+
+      if (updateResult.error) {
+        throw new Error(updateResult.error);
+      }
+
+      // Refresh profile to update auth context
+      if (refreshProfile) {
+        await refreshProfile();
+      }
+
+      setAvatarUrl(uploadResult.url || null);
+      logger.debug('[EditProfile] Avatar uploaded successfully');
+      Alert.alert('Success', 'Profile picture updated!');
+    } catch (error: unknown) {
+      const errorMessage = error instanceof Error ? error.message : 'Failed to upload profile picture';
+      logger.error('[EditProfile] Error uploading avatar:', error);
+      setAvatarUrl(userProfile?.avatar_url || null);
+      Alert.alert('Error', errorMessage);
+    } finally {
+      setIsUploadingAvatar(false);
+    }
+  };
 
   const handleSave = async () => {
     if (!username || !displayName) {
@@ -104,13 +188,37 @@ export default function EditProfileScreen({ navigation }: EditProfileScreenProps
             </Text>
           </View>
 
-          {/* Avatar Placeholder */}
+          {/* Avatar */}
           <View className="items-center mb-6">
-            <View className="w-24 h-24 bg-card rounded-full items-center justify-center border-2 border-primary">
-              <Text className="text-5xl">👤</Text>
-            </View>
+            <TouchableOpacity
+              onPress={handlePickImage}
+              disabled={isUploadingAvatar}
+              activeOpacity={0.7}
+              className="relative"
+            >
+              <View className="w-24 h-24 bg-card rounded-full items-center justify-center border-2 border-primary overflow-hidden">
+                {avatarUrl ? (
+                  <Image
+                    source={{ uri: avatarUrl }}
+                    className="w-full h-full"
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <Text className="text-5xl">👤</Text>
+                )}
+              </View>
+              
+              {/* Camera icon badge */}
+              <View className="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-primary items-center justify-center border-2 border-background">
+                {isUploadingAvatar ? (
+                  <ActivityIndicator size="small" color="#1a1a1a" />
+                ) : (
+                  <Ionicons name="camera" size={16} color="#1a1a1a" />
+                )}
+              </View>
+            </TouchableOpacity>
             <Text className="text-textSecondary text-sm mt-2">
-              Profile photo coming soon
+              Tap to change photo
             </Text>
           </View>
 

@@ -273,14 +273,17 @@ export const authService = {
 
       logger.debug('[authService] Upload successful, path:', data?.path);
 
-      // Get public URL
+      // Get public URL with cache-busting parameter
       const { data: { publicUrl } } = supabase.storage
         .from('avatars')
         .getPublicUrl(filePath);
 
-      logger.debug('[authService] Public URL generated:', publicUrl);
+      // Add timestamp to bust cache
+      const urlWithCacheBust = `${publicUrl}?t=${Date.now()}`;
 
-      return { url: publicUrl, error: null };
+      logger.debug('[authService] Public URL generated:', urlWithCacheBust);
+
+      return { url: urlWithCacheBust, error: null };
     } catch (error: any) {
       logger.error('[authService] Error uploading avatar:', error);
       logger.error('[authService] Error stack:', error.stack);

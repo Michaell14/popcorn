@@ -306,15 +306,13 @@ export default function MovieDetailScreen({ route, navigation }: MovieDetailScre
 
               {/* TMDB Rating */}
               {movie.vote_average > 0 && (
-                <View className="mt-2">
-                  <View className="flex-row items-center">
-                    <Ionicons name="star" size={16} color="#fbbf24" />
-                    <Text className="text-yellow text-base font-bodyBold ml-1">
-                      {movie.vote_average.toFixed(1)}/10
-                    </Text>
-                  </View>
-                  <Text className="text-textTertiary text-xs">
-                    {movie.vote_count.toLocaleString()} votes
+                <View className="mt-2 flex-row items-center">
+                  <Ionicons name="star" size={16} color="#fbbf24" />
+                  <Text className="text-yellow text-base font-bodyBold ml-1">
+                    {movie.vote_average.toFixed(1)}/10
+                  </Text>
+                  <Text className="text-textTertiary text-xs ml-2">
+                    ({movie.vote_count.toLocaleString()} votes)
                   </Text>
                 </View>
               )}
@@ -322,8 +320,11 @@ export default function MovieDetailScreen({ route, navigation }: MovieDetailScre
           </View>
         </View>
 
+        {/* Hard Spacer - forces gap between movie info and buttons */}
+        <View className="h-5" />
+
         {/* Action Buttons */}
-        <View className="px-4 mt-8 flex-row gap-3">
+        <View className="px-4 flex-row gap-3">
           {/* Bookmark Button */}
           <TouchableOpacity
             onPress={handleBookmark}

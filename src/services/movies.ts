@@ -131,6 +131,7 @@ export const removeFromUserMovies = async (
       return { success: false, error: 'User not authenticated' };
     }
 
+    // Delete from user_movies
     const { error } = await supabase
       .from('user_movies')
       .delete()
@@ -144,6 +145,49 @@ export const removeFromUserMovies = async (
     }
 
     logger.debug('[Movies] Movie removed from user list successfully');
+
+    // If removing from watched list, also delete the associated activity/review
+    // Reviews are tied to watched movies - removing from watched means deleting the review
+    if (status === 'watched') {
+      logger.debug('[Movies] Removing associated activity_feed entries for movie:', movieId);
+      
+      // First delete likes and comments for this activity
+      const { data: activities } = await supabase
+        .from('activity_feed')
+        .select('id')
+        .eq('user_id', user.id)
+        .eq('movie_id', movieId);
+
+      if (activities && activities.length > 0) {
+        const activityIds = activities.map(a => a.id);
+        
+        // Delete associated likes
+        await supabase
+          .from('post_likes')
+          .delete()
+          .in('activity_id', activityIds);
+        
+        // Delete associated comments
+        await supabase
+          .from('post_comments')
+          .delete()
+          .in('activity_id', activityIds);
+      }
+
+      // Delete from activity_feed
+      const { error: activityError } = await supabase
+        .from('activity_feed')
+        .delete()
+        .eq('user_id', user.id)
+        .eq('movie_id', movieId);
+
+      if (activityError) {
+        logger.warn('[Movies] Error removing from activity_feed (may not have RLS policy):', activityError);
+      } else {
+        logger.debug('[Movies] Associated activity/review deleted');
+      }
+    }
+
     return { success: true };
   } catch (error: any) {
     logger.error('[Movies] Exception removing from user movies:', error);
@@ -184,6 +228,37 @@ export const getUserMovies = async (
     if (error) {
       logger.error('[Movies] Error fetching user movies:', error);
       return { movies: null, error: error.message };
+    }
+
+    // For bookmarked movies, also fetch ratings from watched entries
+    if (status === 'bookmarked' && data && data.length > 0) {
+      const movieIds = data.map(item => item.movie_id);
+
+      // Fetch ratings for all bookmarked movies in a single query
+      const { data: watchedData, error: watchedError } = await supabase
+        .from('user_movies')
+        .select('movie_id, rating')
+        .eq('user_id', targetUserId)
+        .eq('status', 'watched')
+        .in('movie_id', movieIds)
+        .not('rating', 'is', null);
+
+      if (!watchedError && watchedData) {
+        // Create a map of movie_id -> rating
+        const ratingsMap = new Map(
+          watchedData.map(item => [item.movie_id, item.rating])
+        );
+
+        // Merge ratings into bookmarked movies data
+        data.forEach(item => {
+          const watchedRating = ratingsMap.get(item.movie_id);
+          if (watchedRating !== undefined) {
+            item.rating = watchedRating;
+          }
+        });
+
+        logger.debug('[Movies] Merged', watchedData.length, 'ratings into bookmarked movies');
+      }
     }
 
     logger.debug('[Movies] Fetched', data?.length || 0, 'movies');
