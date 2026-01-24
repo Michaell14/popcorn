@@ -5,10 +5,10 @@ import { logger } from '../utils/logger';
 export type FriendshipStatus = 'none' | 'pending_sent' | 'pending_received' | 'friends' | 'blocked';
 
 /**
- * Search for users by username or display name
+ * Search for users by username, display name, or bio
  * @param query - Search query
  * @param currentUserId - Current user ID to exclude from results
- * @returns Array of users matching the search
+ * @returns Array of users matching the search with followers_count and is_following status
  */
 export async function searchUsers(query: string, currentUserId: string) {
   try {
@@ -16,16 +16,85 @@ export async function searchUsers(query: string, currentUserId: string) {
       return { users: [], error: null };
     }
 
-    const { data, error } = await supabase
+    const searchQuery = query.trim().toLowerCase();
+
+    // Fetch ALL users (RLS workaround - filter in JavaScript)
+    // This avoids RLS issues with filtered queries
+    const { data: allUsers, error } = await supabase
       .from('users')
       .select('id, username, display_name, avatar_url, bio')
-      .or(`username.ilike.%${query}%,display_name.ilike.%${query}%`)
-      .neq('id', currentUserId) // Exclude current user
-      .limit(20);
+      .limit(1000); // Reasonable limit for now
 
-    if (error) throw error;
+    if (error) {
+      logger.error('[Social] Failed to fetch users:', error);
+      throw error;
+    }
 
-    return { users: data as User[] || [], error: null };
+    if (!allUsers || allUsers.length === 0) {
+      return { users: [], error: null };
+    }
+
+    // Filter in JavaScript (case-insensitive partial match)
+    const filteredUsers = allUsers.filter(user => {
+      // Exclude current user
+      if (user.id === currentUserId) {
+        return false;
+      }
+
+      // Search in username, display_name, and bio
+      const username = (user.username || '').toLowerCase();
+      const displayName = (user.display_name || '').toLowerCase();
+      const bio = (user.bio || '').toLowerCase();
+
+      return (
+        username.includes(searchQuery) ||
+        displayName.includes(searchQuery) ||
+        bio.includes(searchQuery)
+      );
+    });
+
+    // Limit to 50 results
+    const uniqueUsers = filteredUsers.slice(0, 50);
+
+    if (uniqueUsers.length === 0) {
+      return { users: [], error: null };
+    }
+
+    // Get followers count for each user
+    const userIds = uniqueUsers.map(u => u.id);
+    const { data: followersData, error: followersError } = await supabase
+      .from('follows')
+      .select('following_id')
+      .in('following_id', userIds);
+
+    if (followersError) throw followersError;
+
+    // Count followers for each user
+    const followersCountMap = new Map<string, number>();
+    (followersData || []).forEach((follow: any) => {
+      const count = followersCountMap.get(follow.following_id) || 0;
+      followersCountMap.set(follow.following_id, count + 1);
+    });
+
+    // Check which users the current user is following
+    const { data: followingData, error: followingError } = await supabase
+      .from('follows')
+      .select('following_id')
+      .eq('follower_id', currentUserId)
+      .in('following_id', userIds);
+
+    if (followingError) throw followingError;
+
+    const followingIds = new Set((followingData || []).map((f: any) => f.following_id));
+
+    // Combine data and sort by followers count
+    const usersWithData = uniqueUsers.map(user => ({
+      ...user,
+      followers_count: followersCountMap.get(user.id) || 0,
+      is_following: followingIds.has(user.id),
+    })).sort((a, b) => b.followers_count - a.followers_count);
+
+    return { users: usersWithData, error: null };
   } catch (error: any) {
     logger.error('[Social] Failed to search users:', error);
     return { users: [], error: error.message };

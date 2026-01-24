@@ -573,9 +573,16 @@ export default function MovieDetailScreen({ route, navigation }: MovieDetailScre
 
         {/* Community Reviews Section */}
         <View className="px-4 mt-8 mb-8">
-          <Text className="text-textSecondary text-base font-bodyBold mb-4">
-            Community Reviews
-          </Text>
+          <View className="flex-row items-center justify-between mb-4">
+            <Text className="text-textSecondary text-base font-bodyBold">
+              Community Reviews
+            </Text>
+            {reviews && reviews.length > 0 && (
+              <Text className="text-textTertiary text-sm">
+                {reviews.length} {reviews.length === 1 ? 'review' : 'reviews'}
+              </Text>
+            )}
+          </View>
 
           {reviewsLoading ? (
             <View className="bg-card rounded-lg p-6 items-center border border-white/10">
@@ -608,10 +615,10 @@ export default function MovieDetailScreen({ route, navigation }: MovieDetailScre
             <View className="bg-card rounded-lg p-6 items-center border border-white/10">
               <Ionicons name="chatbubbles-outline" size={48} color="#404040" />
               <Text className="text-textSecondary text-center mt-3">
-                No reviews yet
+                No reviews from your network
               </Text>
-              <Text className="text-textTertiary text-center text-sm mt-1">
-                Be the first to review this movie!
+              <Text className="text-textTertiary text-center text-sm mt-1 px-4">
+                Follow other users to see their reviews, or be the first to review this movie!
               </Text>
 
               {/* Review Button */}

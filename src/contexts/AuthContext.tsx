@@ -41,7 +41,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         logger.debug('[AuthContext] Current user check:', user ? `User ID: ${user.id}` : 'No user');
 
         if (error) {
-          logger.error('[AuthContext] Error getting current user:', error);
+          logger.debug('[AuthContext] No active session:', error);
         }
 
         // Only update state if component is still mounted

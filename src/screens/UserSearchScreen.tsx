@@ -21,8 +21,7 @@ export function UserSearchScreen() {
 
   const { data: searchResults = [], isLoading } = useUserSearch(
     searchQuery,
-    user?.id || '',
-    300 // 300ms debounce
+    user?.id || ''
   );
 
   const renderEmptyState = () => {

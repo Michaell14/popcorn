@@ -297,7 +297,34 @@ export async function getFollowedUsersFeed(currentUserId: string, limit: number 
  */
 export async function getMovieReviews(movieId: number, currentUserId?: string, limit: number = 10) {
   try {
-    const { data: reviews, error } = await supabase
+    console.log('════════════════════════════════════');
+    console.log('🎬 [getMovieReviews] Starting...');
+    console.log('   Movie ID:', movieId);
+    console.log('   Current User ID:', currentUserId);
+    console.log('   Limit:', limit);
+
+    // Get list of users the current user follows (if logged in)
+    let followingIds: string[] = [];
+    if (currentUserId) {
+      const { data: followingData, error: followError } = await supabase
+        .from('follows')
+        .select('following_id')
+        .eq('follower_id', currentUserId);
+
+      console.log('   Follows query result:', followingData);
+      console.log('   Follows query error:', followError);
+
+      followingIds = followingData?.map(f => f.following_id) || [];
+      console.log('   Following IDs:', followingIds);
+    }
+
+    // Include current user + followed users
+    const userIds = currentUserId ? [currentUserId, ...followingIds] : [];
+    console.log('   User IDs to query:', userIds);
+    console.log('   Will filter by users:', userIds.length > 0);
+
+    // Build query - filter by followed users if logged in
+    let query = supabase
       .from('activity_feed')
       .select(`
         *,
@@ -319,6 +346,23 @@ export async function getMovieReviews(movieId: number, currentUserId?: string, l
       .in('action_type', ['watched', 'reviewed'])
       .order('created_at', { ascending: false })
       .limit(limit);
+
+    // Filter by followed users if logged in
+    if (currentUserId && userIds.length > 0) {
+      console.log('   Applying user filter with:', userIds.length, 'users');
+      query = query.in('user_id', userIds);
+    } else {
+      console.log('   ⚠️ NOT applying user filter (no userId or empty userIds)');
+    }
+
+    const { data: reviews, error } = await query;
+
+    console.log('   Query result - Reviews:', reviews?.length || 0);
+    console.log('   Query error:', error);
+    if (reviews && reviews.length > 0) {
+      console.log('   First review:', JSON.stringify(reviews[0], null, 2));
+    }
+    console.log('════════════════════════════════════');
 
     if (error) throw error;
     if (!reviews || reviews.length === 0) {

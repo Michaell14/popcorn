@@ -10,7 +10,8 @@ import { logger } from '../utils/logger';
 
 export const useUserMoviesList = (
   status: 'watched' | 'bookmarked' | 'avoided',
-  userId?: string
+  userId?: string,
+  enabled: boolean = true
 ) => {
   return useQuery({
     queryKey: ['user-movies', status, userId || 'current'],
@@ -19,6 +20,7 @@ export const useUserMoviesList = (
       if (error) throw new Error(error);
       return movies;
     },
+    enabled: enabled,
     staleTime: 1 * 60 * 1000, // 1 minute
     refetchOnWindowFocus: true,
   });

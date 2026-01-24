@@ -5,6 +5,8 @@ export interface User {
   bio?: string;
   avatar_url?: string;
   created_at?: string;
+  followers_count?: number;
+  is_following?: boolean;
 }
 
 export interface Movie {

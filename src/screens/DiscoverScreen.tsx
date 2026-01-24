@@ -27,7 +27,7 @@ import { MovieFilters } from '../components/movie/FiltersModal';
 import { FilterBar, FilterType } from '../components/movie/FilterBar';
 import { FilterBottomSheet } from '../components/movie/FilterBottomSheet';
 import { useAuth } from '../contexts/AuthContext';
-import { useUserSearch } from '../hooks/useSocial';
+import { useUserSearch, useFollowUser, useUnfollowUser } from '../hooks/useSocial';
 import { User } from '../types';
 import type { SearchHistoryItem } from '../services/searchHistory';
 import type { DiscoverStackParamList } from '../types/navigation';
@@ -56,6 +56,10 @@ export default function DiscoverScreen() {
   const searchInputRef = useRef<TextInput>(null);
   const blurTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const isInteractingWithHistoryRef = useRef(false);
+
+  // Follow/Unfollow mutations
+  const followMutation = useFollowUser(userProfile?.id || '');
+  const unfollowMutation = useUnfollowUser(userProfile?.id || '');
 
   // Cleanup on unmount
   useEffect(() => {
@@ -114,11 +118,13 @@ export default function DiscoverScreen() {
   // Called when user presses Enter/Search on keyboard
   const handleSearchSubmit = () => {
     const query = searchQuery.trim();
-    if (query.length >= 3) {
+    if (query.length >= 2) {
       setSubmittedQuery(query);
       addToHistory({ query, searchType: searchTab });
       setIsSearchFocused(false);
       searchInputRef.current?.blur();
+    } else if (query.length > 0 && query.length < 2) {
+      Alert.alert('Invalid Search', 'Please enter at least 2 characters');
     }
   };
 
@@ -220,31 +226,70 @@ export default function DiscoverScreen() {
     </View>
   );
 
+  const handleFollowToggle = (user: User) => {
+    if (user.is_following) {
+      unfollowMutation.mutate(user.id);
+    } else {
+      followMutation.mutate(user.id);
+    }
+  };
+
   const renderUserItem = ({ item }: { item: User }) => (
-    <TouchableOpacity
-      onPress={() => handleUserPress(item)}
-      className="flex-row items-center px-4 py-3 border-b border-white/5"
-      activeOpacity={0.7}
-    >
-      <View className="w-12 h-12 rounded-full bg-card items-center justify-center border border-border overflow-hidden">
-        {item.avatar_url ? (
-          <Image
-            source={{ uri: item.avatar_url }}
-            className="w-full h-full"
-            resizeMode="cover"
-          />
-        ) : (
-          <Text className="text-xl">👤</Text>
-        )}
-      </View>
-      <View className="flex-1 ml-3">
-        <Text className="text-text font-bodyBold text-base">
-          {item.display_name || item.username}
+    <View className="flex-row items-center px-4 py-3 border-b border-white/5">
+      <TouchableOpacity
+        onPress={() => handleUserPress(item)}
+        className="flex-row items-center flex-1"
+        activeOpacity={0.7}
+      >
+        <View className="w-12 h-12 rounded-full bg-card items-center justify-center border border-border overflow-hidden">
+          {item.avatar_url ? (
+            <Image
+              source={{ uri: item.avatar_url }}
+              className="w-full h-full"
+              resizeMode="cover"
+            />
+          ) : (
+            <Text className="text-xl">👤</Text>
+          )}
+        </View>
+        <View className="flex-1 ml-3">
+          <Text className="text-text font-bodyBold text-base">
+            {item.display_name || item.username}
+          </Text>
+          <Text className="text-textSecondary text-sm">@{item.username}</Text>
+          {item.bio && (
+            <Text className="text-textSecondary text-sm mt-1" numberOfLines={1}>
+              {item.bio}
+            </Text>
+          )}
+          {item.followers_count !== undefined && (
+            <Text className="text-textSecondary text-xs mt-1">
+              {item.followers_count} {item.followers_count === 1 ? 'follower' : 'followers'}
+            </Text>
+          )}
+        </View>
+      </TouchableOpacity>
+
+      {/* Follow/Following button */}
+      <TouchableOpacity
+        onPress={() => handleFollowToggle(item)}
+        disabled={followMutation.isPending || unfollowMutation.isPending}
+        className={`px-4 py-2 rounded-full ml-2 ${
+          item.is_following
+            ? 'bg-card border border-primary'
+            : 'bg-primary'
+        }`}
+        activeOpacity={0.7}
+      >
+        <Text
+          className={`font-bodyBold text-sm ${
+            item.is_following ? 'text-primary' : 'text-background'
+          }`}
+        >
+          {item.is_following ? 'Following' : 'Follow'}
         </Text>
-        <Text className="text-textSecondary text-sm">@{item.username}</Text>
-      </View>
-      <Ionicons name="chevron-forward" size={20} color="#737373" />
-    </TouchableOpacity>
+      </TouchableOpacity>
+    </View>
   );
 
   // Derived states
@@ -256,54 +301,36 @@ export default function DiscoverScreen() {
     <View className="flex-1 bg-background">
       {/* Search Bar */}
       <View className="pt-12 border-b border-white/10">
-        <View className="px-4 py-3">
-          <View className="bg-card rounded-lg flex-row items-center px-4 py-3 border border-white/10">
-            <Ionicons name="search" size={20} color="#737373" />
+        <View className="px-4 my-3">
+      
+          <View className="bg-gray-200 rounded-lg flex-row items-center px-3 py-3">
+            <Ionicons name="search-outline" size={20} color="#737373" />
+
             <TextInput
               ref={searchInputRef}
-              className="flex-1 ml-2 text-text text-base"
-              style={{
-                paddingVertical: 0,
-                paddingTop: 0,
-                paddingBottom: 0,
-                height: 20,
-                lineHeight: 20,
-                includeFontPadding: false,
-                textAlignVertical: 'center',
-              }}
-              placeholder={searchTab === 'movies' ? 'Search movies, directors, actors' : 'Search users'}
-              placeholderTextColor="#737373"
+              className="flex-1 ml-2 text-sm leading-[16px]"
+              placeholder={
+                searchTab === 'movies'
+                  ? 'Search movies, directors, actors'
+                  : 'Search users'
+              }
+              placeholderTextColor="#4B5563"
               value={searchQuery}
               onChangeText={setSearchQuery}
               onSubmitEditing={handleSearchSubmit}
               returnKeyType="search"
-              onFocus={() => {
-                if (blurTimeoutRef.current) {
-                  clearTimeout(blurTimeoutRef.current);
-                  blurTimeoutRef.current = null;
-                }
-                setIsSearchFocused(true);
-              }}
-              onBlur={() => {
-                if (isInteractingWithHistoryRef.current) {
-                  return;
-                }
-                blurTimeoutRef.current = setTimeout(() => {
-                  if (!isInteractingWithHistoryRef.current) {
-                    setIsSearchFocused(false);
-                  }
-                  blurTimeoutRef.current = null;
-                }, 200);
-              }}
               autoCapitalize="none"
               autoCorrect={false}
             />
+
             {searchQuery.length > 0 && (
               <TouchableOpacity onPress={handleClearSearch} activeOpacity={0.7}>
                 <Ionicons name="close-circle" size={20} color="#737373" />
               </TouchableOpacity>
             )}
           </View>
+
+
         </View>
 
         {/* Tab Switcher */}
@@ -315,10 +342,10 @@ export default function DiscoverScreen() {
                 setSubmittedQuery('');
                 setSearchQuery('');
               }}
-              className={`flex-1 py-2 rounded ${searchTab === 'movies' ? 'bg-tabActive' : ''}`}
+              className={`flex-1 py-2 rounded ${searchTab === 'movies' ? 'bg-primary' : ''}`}
               activeOpacity={0.7}
             >
-              <Text className={`text-center text-sm font-bodyMedium ${searchTab === 'movies' ? 'text-white' : 'text-textSecondary'}`}>
+              <Text className={`text-center text-sm font-bodyMedium ${searchTab === 'movies' ? 'text-background' : 'text-textSecondary'}`}>
                 Movies
               </Text>
             </TouchableOpacity>
@@ -328,10 +355,10 @@ export default function DiscoverScreen() {
                 setSubmittedQuery('');
                 setSearchQuery('');
               }}
-              className={`flex-1 py-2 rounded ${searchTab === 'users' ? 'bg-tabActive' : ''}`}
+              className={`flex-1 py-2 rounded ${searchTab === 'users' ? 'bg-[#e5e7eb]' : ''}`}
               activeOpacity={0.7}
             >
-              <Text className={`text-center text-sm font-bodyMedium ${searchTab === 'users' ? 'text-white' : 'text-textSecondary'}`}>
+              <Text className={`text-center text-sm font-bodyMedium ${searchTab === 'users' ? 'text-background' : 'text-textSecondary'}`}>
                 Users
               </Text>
             </TouchableOpacity>
@@ -403,6 +430,13 @@ export default function DiscoverScreen() {
             keyExtractor={(item) => item.id}
             contentContainerStyle={{ paddingBottom: 20 }}
             showsVerticalScrollIndicator={false}
+            ListHeaderComponent={
+              <View className="px-4 pt-4 pb-3 border-b border-white/5">
+                <Text className="text-textSecondary text-sm">
+                  {userResults.length} {userResults.length === 1 ? 'user' : 'users'} found for "{submittedQuery}"
+                </Text>
+              </View>
+            }
           />
         )}
 

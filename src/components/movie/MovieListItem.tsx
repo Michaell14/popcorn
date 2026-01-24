@@ -187,7 +187,7 @@ export default function MovieListItem({
 
           {/* Genres */}
           {movie.genres && movie.genres.length > 0 && (() => {
-            const validGenres = movie.genres.filter(g => g && g.trim());
+            const validGenres = movie.genres.filter(g => g && typeof g === 'string' && g.trim());
             return validGenres.length > 0 ? (
               <Text className="text-textSecondary text-xs mt-0.5" numberOfLines={1}>
                 {validGenres.slice(0, 2).join(', ')}

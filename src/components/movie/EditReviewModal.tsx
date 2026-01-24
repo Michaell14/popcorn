@@ -42,9 +42,9 @@ export default function EditReviewModal({
   const sliderRef = useRef<View>(null);
   const sliderLayout = useRef({ x: 0, width: 0 });
 
-  // Get colors based on current rating (using pastel 300-level colors)
+  // Get colors based on current rating
   const colors = useMemo(() => {
-    if (!selectedRating) return { background: '#fcd34d', text: '#1a1a1a' }; // Default yellow-300
+    if (!selectedRating) return { background: '#fbbf24', text: '#1a1a1a' }; // Default yellow
     return getRatingColors(selectedRating);
   }, [selectedRating]);
 

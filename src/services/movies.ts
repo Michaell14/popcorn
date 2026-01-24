@@ -110,6 +110,57 @@ export const addToUserMovies = async (
       return { success: false, error: error.message };
     }
 
+    // If marking as watched, create activity_feed entry
+    // This allows reviews to show up in the movie detail page
+    if (status === 'watched') {
+      logger.debug('[Movies] Creating activity_feed entry for watched movie');
+
+      // Determine action_type based on whether there's a review
+      const actionType = review && review.trim().length > 0 ? 'reviewed' : 'watched';
+
+      // Check if activity already exists to avoid duplicates
+      const { data: existingActivity } = await supabase
+        .from('activity_feed')
+        .select('id')
+        .eq('user_id', user.id)
+        .eq('movie_id', movieId)
+        .maybeSingle();
+
+      if (existingActivity) {
+        // Update existing activity
+        const { error: activityError } = await supabase
+          .from('activity_feed')
+          .update({
+            action_type: actionType,
+            rating: rating || null,
+            review: review || null,
+          })
+          .eq('id', existingActivity.id);
+
+        if (activityError) {
+          logger.error('[Movies] Error updating activity_feed:', activityError);
+          // Don't fail the whole operation if activity update fails
+        }
+      } else {
+        // Create new activity
+        const { error: activityError } = await supabase
+          .from('activity_feed')
+          .insert({
+            user_id: user.id,
+            movie_id: movieId,
+            action_type: actionType,
+            rating: rating || null,
+            review: review || null,
+            created_at: new Date().toISOString(),
+          });
+
+        if (activityError) {
+          logger.error('[Movies] Error creating activity_feed entry:', activityError);
+          // Don't fail the whole operation if activity creation fails
+        }
+      }
+    }
+
     logger.debug('[Movies] Movie added to user list successfully');
     return { success: true };
   } catch (error: any) {

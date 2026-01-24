@@ -58,9 +58,7 @@ describe('useSocial Hooks', () => {
       });
     });
 
-    it('should debounce search query', async () => {
-      jest.useFakeTimers();
-
+    it('should search when query changes', async () => {
       mockSocialService.searchUsers.mockResolvedValue({
         users: [
           {
@@ -72,32 +70,17 @@ describe('useSocial Hooks', () => {
         error: null,
       });
 
-      const { result, rerender } = renderHook(
-        ({ query }) => useUserSearch(query, 'user-123', 300),
+      const { result } = renderHook(
+        () => useUserSearch('test', 'user-123'),
         {
           wrapper: createWrapper(),
-          initialProps: { query: '' },
         }
       );
 
-      // Change query
-      rerender({ query: 't' });
-      rerender({ query: 'te' });
-      rerender({ query: 'tes' });
-      rerender({ query: 'test' });
-
-      // Debounce hasn't fired yet
-      expect(mockSocialService.searchUsers).not.toHaveBeenCalled();
-
-      // Fast-forward time by 300ms
-      jest.advanceTimersByTime(300);
-
       await waitFor(() => {
-        expect(mockSocialService.searchUsers).toHaveBeenCalledTimes(1);
         expect(mockSocialService.searchUsers).toHaveBeenCalledWith('test', 'user-123');
+        expect(result.current.data).toBeDefined();
       });
-
-      jest.useRealTimers();
     });
 
     it('should return users from searchUsers service', async () => {

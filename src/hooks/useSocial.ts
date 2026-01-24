@@ -26,34 +26,42 @@ import type { FriendshipStatus, ActivityFeedItem, PostComment } from '../types';
 import { logger } from '../utils/logger';
 
 /**
- * Hook to search for users with debouncing
- * @param query - Search query
+ * Hook to search for users with explicit search trigger
+ * Now returns all users matching search, keeping existing useQuery for compatibility
+ * @param query - Search query (only searches when query changes)
  * @param currentUserId - Current user ID
- * @param debounceMs - Debounce delay in milliseconds
  */
-export function useUserSearch(query: string, currentUserId: string, debounceMs: number = 300) {
-  const [debouncedQuery, setDebouncedQuery] = useState(query);
-
-  // Debounce the query
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedQuery(query);
-    }, debounceMs);
-
-    return () => clearTimeout(timer);
-  }, [query, debounceMs]);
-
+export function useUserSearch(query: string, currentUserId: string) {
   return useQuery({
-    queryKey: ['user-search', debouncedQuery, currentUserId],
+    queryKey: ['user-search', query, currentUserId],
     queryFn: async () => {
-      if (!debouncedQuery || debouncedQuery.trim().length === 0) {
+      if (!query || query.trim().length === 0) {
         return [];
       }
-      const result = await searchUsers(debouncedQuery, currentUserId);
+      const result = await searchUsers(query, currentUserId);
       return result.users;
     },
-    enabled: debouncedQuery.trim().length > 0,
+    enabled: query.trim().length >= 2, // Only search if query is at least 2 characters
     staleTime: 1000 * 60 * 5, // 5 minutes
+  });
+}
+
+/**
+ * Hook to search for users using mutation (for explicit search button/Enter trigger)
+ * @returns Mutation object with mutate function that takes { query, currentUserId }
+ */
+export function useUserSearchMutation() {
+  return useMutation({
+    mutationFn: async ({ query, currentUserId }: { query: string; currentUserId: string }) => {
+      if (!query || query.trim().length < 2) {
+        throw new Error('Search query must be at least 2 characters');
+      }
+      const result = await searchUsers(query, currentUserId);
+      if (result.error) {
+        throw new Error(result.error);
+      }
+      return result.users;
+    },
   });
 }
 

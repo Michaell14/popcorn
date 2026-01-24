@@ -12,6 +12,7 @@ import {
   Modal,
   Pressable,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import MoodSelector from '../components/mood/MoodSelector';
@@ -171,9 +172,14 @@ export default function MoodMeterScreen({ navigation }: MoodMeterScreenProps) {
         keyboardShouldPersistTaps="handled"
       >
         {/* Header */}
-        <Text className="text-text text-2xl font-headingBold mt-12 mb-6">
-          Your Mood Meter
-        </Text>
+        <View className="mt-8 mb-6">
+          <Text className="text-text text-2xl font-headingBold">
+            Find Your Perfect Movie
+          </Text>
+          <Text className="text-textSecondary text-sm mt-1">
+            Tell us your mood and preferences
+          </Text>
+        </View>
 
         {/* Mood Selector */}
         <MoodSelector
@@ -184,8 +190,8 @@ export default function MoodMeterScreen({ navigation }: MoodMeterScreenProps) {
         />
 
         {/* Who are you with? */}
-        <View className="mb-5">
-          <Text className="text-textSecondary text-sm mb-3 font-bodyMedium">
+        <View className="mb-6">
+          <Text className="text-text text-base mb-3 font-bodyBold">
             Who are you with?
           </Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -195,26 +201,25 @@ export default function MoodMeterScreen({ navigation }: MoodMeterScreenProps) {
                 label={option}
                 selected={whoWith.includes(option)}
                 onPress={() => toggleWhoWith(option)}
+                selectedColor="#f9a8d4"
               />
             ))}
             <TouchableOpacity
-              className="rounded-full px-4 h-9 bg-card border border-border items-center justify-center"
+              className="rounded-full px-4 h-9 bg-card border border-border/30 items-center justify-center"
               onPress={() => setShowAddCustomModal(true)}
               accessible={true}
               accessibilityRole="button"
               accessibilityLabel="Add custom option"
               accessibilityHint="Add a custom option for who you're watching with"
             >
-              <Text className="text-textSecondary font-bodyMedium text-sm text-center">
-                +
-              </Text>
+              <Ionicons name="add" size={20} color="#a3a3a3" />
             </TouchableOpacity>
           </View>
         </View>
 
         {/* Rating */}
-        <View className="mb-5">
-          <Text className="text-textSecondary text-sm mb-3 font-bodyMedium">
+        <View className="mb-6">
+          <Text className="text-text text-base mb-3 font-bodyBold">
             Rating
           </Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -224,14 +229,15 @@ export default function MoodMeterScreen({ navigation }: MoodMeterScreenProps) {
                 label={option}
                 selected={rating.includes(option)}
                 onPress={() => toggleRating(option)}
+                selectedColor="#93c5fd"
               />
             ))}
           </View>
         </View>
 
         {/* How long */}
-        <View className="mb-5">
-          <Text className="text-textSecondary text-sm mb-3 font-bodyMedium">
+        <View className="mb-6">
+          <Text className="text-text text-base mb-3 font-bodyBold">
             How long
           </Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -241,14 +247,15 @@ export default function MoodMeterScreen({ navigation }: MoodMeterScreenProps) {
                 label={option}
                 selected={duration.includes(option)}
                 onPress={() => toggleDuration(option)}
+                selectedColor="#86efac"
               />
             ))}
           </View>
         </View>
 
         {/* Type */}
-        <View className="mb-5">
-          <Text className="text-textSecondary text-sm mb-3 font-bodyMedium">
+        <View className="mb-6">
+          <Text className="text-text text-base mb-3 font-bodyBold">
             Type
           </Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -258,6 +265,7 @@ export default function MoodMeterScreen({ navigation }: MoodMeterScreenProps) {
                 label={option}
                 selected={type.includes(option)}
                 onPress={() => toggleType(option)}
+                selectedColor="#c4b5fd"
               />
             ))}
           </View>
@@ -265,34 +273,40 @@ export default function MoodMeterScreen({ navigation }: MoodMeterScreenProps) {
 
         {/* Custom Instructions */}
         <View className="mb-6">
-          <Text className="text-textSecondary text-sm mb-3 font-bodyMedium">
+          <Text className="text-text text-base mb-3 font-bodyBold">
             Custom instructions
           </Text>
-          <TextInput
-            className="bg-card text-text rounded-xl p-4 border border-border"
-            placeholder="I enjoy comedy movies, especially ones with quirky humor. I love clowns, circuses, or birthday party settings!"
-            placeholderTextColor="#737373"
-            multiline
-            numberOfLines={4}
-            textAlignVertical="top"
-            maxLength={maxChars}
-            value={customInstructions}
-            onChangeText={setCustomInstructions}
-            style={{ minHeight: 100 }}
-            accessible={true}
-            accessibilityLabel="Custom instructions"
-            accessibilityHint="Enter additional preferences for movie recommendations"
-          />
-          <Text className="text-textTertiary text-xs mt-1 text-right">
-            {customInstructions.length}/{maxChars}
-          </Text>
+          <View className="bg-card rounded-2xl border border-border/30 overflow-hidden">
+            <TextInput
+              className="text-text p-4"
+              placeholder="I enjoy comedy movies, especially ones with quirky humor. I love clowns, circuses, or birthday party settings!"
+              placeholderTextColor="#737373"
+              multiline
+              numberOfLines={6}
+              textAlignVertical="top"
+              maxLength={maxChars}
+              value={customInstructions}
+              onChangeText={setCustomInstructions}
+              style={{ minHeight: 120 }}
+              accessible={true}
+              accessibilityLabel="Custom instructions"
+              accessibilityHint="Enter additional preferences for movie recommendations"
+            />
+            <View className="px-4 pb-3">
+              <Text className="text-textSecondary text-xs text-right">
+                {customInstructions.length}/{maxChars}
+              </Text>
+            </View>
+          </View>
         </View>
 
         {/* Generate Button */}
         <TouchableOpacity
           onPress={handleGenerate}
           disabled={loading}
-          className="bg-primary rounded-xl py-4 mb-8 flex-row items-center justify-center"
+          className="rounded-2xl py-4 items-center mb-8"
+          style={{ backgroundColor: '#93c5fd' }}
+          activeOpacity={0.9}
           accessible={true}
           accessibilityRole="button"
           accessibilityLabel="Generate movie suggestions"
@@ -300,14 +314,14 @@ export default function MoodMeterScreen({ navigation }: MoodMeterScreenProps) {
           accessibilityState={{ disabled: loading }}
         >
           {loading ? (
-            <ActivityIndicator color="#ffffff" />
+            <ActivityIndicator color="#1a1a1a" />
           ) : (
-            <>
-              <Ionicons name="sparkles" size={20} color="#1a1a1a" />
+            <View className="flex-row items-center">
+              <Ionicons name="sparkles" size={24} color="#1a1a1a" />
               <Text className="text-background font-bodyBold text-lg ml-2">
                 Generate Suggestions
               </Text>
-            </>
+            </View>
           )}
         </TouchableOpacity>
       </ScrollView>

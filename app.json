@@ -14,10 +14,18 @@
     ],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.popcorn.app"
+      "bundleIdentifier": "com.michaelli.popcorn",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.popcorn.app"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "285b9b06-5151-458d-88ce-abd9ed2a332f"
+      }
     }
   }
 }

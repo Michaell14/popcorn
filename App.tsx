@@ -1,4 +1,5 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import {
@@ -22,17 +23,34 @@ const queryClient = new QueryClient({
     queries: {
       staleTime: 5 * 60 * 1000, // 5 minutes
       retry: 2,
-      networkMode: 'offlineFirst', // Allow queries to run with cached data when offline
+      networkMode: 'offlineFirst',
     },
     mutations: {
-      networkMode: 'online', // Mutations require network connection
+      networkMode: 'online',
       retry: 1,
     },
   },
 });
 
+// Inline styles to guarantee visibility in production (NativeWind may not work)
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#121212',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  text: {
+    color: '#ffffff',
+    fontSize: 16,
+    marginTop: 16,
+  },
+});
+
+const FONT_LOAD_TIMEOUT_MS = 5000;
+
 export default function App() {
-  const [fontsLoaded] = useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     SourceSansPro_400Regular,
     SourceSansPro_600SemiBold,
     SourceSansPro_700Bold,
@@ -40,33 +58,30 @@ export default function App() {
     FiraSans_700Bold,
   });
 
-  // Global handler for unhandled promise rejections
+  const [fontTimedOut, setFontTimedOut] = useState(false);
+
+  // Font loading timeout - continue with system fonts if custom fonts fail
   useEffect(() => {
-    const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
-      console.error('[UNHANDLED PROMISE REJECTION]', event.reason);
-
-      if (__DEV__) {
-        console.warn('🚨 UNHANDLED PROMISE REJECTION DETECTED 🚨');
-        console.warn('Reason:', event.reason);
-        console.warn('Promise:', event.promise);
+    const timeout = setTimeout(() => {
+      if (!fontsLoaded) {
+        setFontTimedOut(true);
       }
+    }, FONT_LOAD_TIMEOUT_MS);
 
-      // In production, send to error tracking service
-      // Example: Sentry.captureException(event.reason);
-    };
+    return () => clearTimeout(timeout);
+  }, [fontsLoaded]);
 
-    // For web-like environments
-    if (typeof window !== 'undefined' && 'addEventListener' in window) {
-      window.addEventListener('unhandledrejection', handleUnhandledRejection);
-
-      return () => {
-        window.removeEventListener('unhandledrejection', handleUnhandledRejection);
-      };
-    }
-  }, []);
-
-  if (!fontsLoaded) {
-    return null;
+  // Show loading state with inline styles (guaranteed visible)
+  // Continue if fonts loaded, timed out, or errored (will use system fonts as fallback)
+  const fontsReady = fontsLoaded || fontTimedOut || fontError;
+  if (!fontsReady) {
+    return (
+      <View style={styles.container}>
+        <StatusBar style="light" />
+        <ActivityIndicator size="large" color="#ffffff" />
+        <Text style={styles.text}>Loading...</Text>
+      </View>
+    );
   }
 
   return (
